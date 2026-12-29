@@ -4281,12 +4281,27 @@ def test_workspace_today_uses_the_configured_timezone(workspace, monkeypatch):
     assert settings_module.workspace_today(workspace) == "2026-08-03"
 
 
-def test_workspace_today_falls_back_to_local_on_an_unknown_zone(workspace):
-    """A config typo must not fail a capture."""
+@pytest.mark.parametrize("zone", ["Not/AZone", "../invalid-zone"])
+def test_unknown_timezone_warns_once_and_uses_local_dates(workspace, caplog, zone):
+    """Both date helpers use the same fallback and share one warning."""
+    from wakil.config.settings import workspace_date, workspace_today
+
+    workspace.timezone = zone
+    instant = _at("2026-08-04T00:49:00")
+    assert len(workspace_today(workspace)) == 10  # still a valid ISO date
+    assert workspace_date(workspace, instant) == instant.astimezone().date().isoformat()
+    assert len(caplog.messages) == 1
+    assert zone in caplog.messages[0]
+    assert "local" in caplog.messages[0]
+
+
+@pytest.mark.parametrize("zone", [None, "", "America/New_York"])
+def test_unset_or_valid_timezone_is_quiet(workspace, caplog, zone):
     from wakil.config.settings import workspace_today
 
-    workspace.timezone = "Not/AZone"
-    assert len(workspace_today(workspace)) == 10  # still a valid ISO date
+    workspace.timezone = zone
+    workspace_today(workspace)
+    assert not caplog.messages
 
 
 def test_timezone_defaults_to_unset_and_round_trips(kb_path):

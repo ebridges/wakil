@@ -17,6 +17,8 @@ FTS/QMD index — instead of each silently getting its own, empty one.
 
 from __future__ import annotations
 
+import logging
+import threading
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -173,7 +175,23 @@ def _workspace_zone(config: WorkspaceConfig) -> tzinfo | None:
     try:
         return ZoneInfo(config.timezone)
     except (ZoneInfoNotFoundError, ValueError):
+        _warn_unknown_timezone(config.timezone)
         return None
+
+
+_warned_timezones: set[str] = set()
+_timezone_warning_lock = threading.Lock()
+
+
+def _warn_unknown_timezone(name: str) -> None:
+    """Warn once per invalid name, even when a capture resolves several dates."""
+    with _timezone_warning_lock:
+        if name in _warned_timezones:
+            return
+        _warned_timezones.add(name)
+    logging.getLogger(__name__).warning(
+        "Unknown workspace timezone %r. Using the machine's local timezone.", name
+    )
 
 
 def is_initialized(root: Path) -> bool:
